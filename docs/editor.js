@@ -107,15 +107,43 @@ function voiceTools() {
   const asset = project.sceneVoices[slot.key];
   return `<section class="director-panel"><h3>장면별 한마디</h3><label class="field">목소리를 넣을 장면<select id="voiceScene">${slots.map(s => `<option value="${s.key}" ${s.key === slot.key ? 'selected' : ''}>${s.title}</option>`).join('')}</select></label><p>${slot.key === 'family' && project.directed ? esc(bridgeLine()) : '이 사진을 볼 때 떠오르는 말을 들려주세요.'}</p><div class="button-row"><button class="outline" id="addSceneVoice">녹음 또는 파일 넣기</button><button class="outline" id="listenScene">장면 듣기</button></div>${asset ? `<p>${esc(asset.name)} <button class="text-button" id="removeSceneVoice">삭제</button></p>` : ''}</section>`;
 }
+// 곡을 고르면 미리 들어볼 수 있게 합니다. 영상 미리보기를 누르면 멈춰요.
+let songPreview = null, songPreviewId = '', songPreviewLoading = false;
+function songPreviewLabel(id) { return songPreviewId !== id ? '▶ 들어보기' : songPreviewLoading ? '불러오는 중…' : '■ 멈추기'; }
+function refreshSongButtons() {
+  $$('[data-listen]').forEach(b => { const id = b.dataset.listen; b.textContent = songPreviewLabel(id); b.classList.toggle('playing', songPreviewId === id); b.setAttribute('aria-label', `${BUILTIN_MUSIC[id].title} ${songPreviewId === id ? '멈추기' : '들어보기'}`); });
+}
+function stopSongPreview() {
+  if (songPreview) { songPreview.pause(); songPreview.removeAttribute('src'); songPreview.load(); }
+  songPreview = null; songPreviewId = ''; songPreviewLoading = false; refreshSongButtons();
+}
+async function previewSong(id) {
+  stopSongPreview();
+  songPreviewId = id; songPreviewLoading = true; refreshSongButtons();
+  try {
+    const data = await loadBuiltinMusic(id);
+    if (songPreviewId !== id) return;
+    const a = new Audio(data); songPreview = a;
+    a.volume = Math.min(1, .35 + project.volume);
+    a.onended = () => { if (songPreview === a) stopSongPreview(); };
+    a.addEventListener('loadedmetadata', () => { if (project.musicOffset < a.duration - 1) a.currentTime = project.musicOffset; }, {once:true});
+    songPreviewLoading = false; refreshSongButtons();
+    await a.play();
+  } catch (e) {
+    if (songPreviewId !== id) return;
+    stopSongPreview(); toast(e?.name === 'NotAllowedError' ? '‘▶ 들어보기’를 한 번 더 눌러 주세요.' : e?.message || '음악을 재생하지 못했어요.');
+  }
+}
 function soundStep() {
   const opt = (v, label) => `<option value="${v}" ${project.music === v ? 'selected' : ''}>${label}</option>`;
   return `${voiceTools()}<h2>음악과 목소리</h2><p class="section-desc">우리의 시간을 닮은 소리를 골라주세요.<br>목소리가 나올 때는 음악이 작아져요.</p>
-    <label class="field">배경음악<select id="musicSelect">${opt('none', '음악 없이, 담백하게')}${opt('piano', '여섯 해의 순간 · 잔잔한 벨 멜로디')}${opt('upload', '내 음악 파일 사용하기')}</select></label>
+    <section class="song-picks" aria-label="배경음악 세 곡"><h3>배경음악 세 곡 중 하나를 골라 보세요</h3><p>곡을 누르면 바로 들어볼 수 있어요.</p>${Object.entries(BUILTIN_MUSIC).map(([id, m]) => `<div class="song-pick ${project.music === id ? 'selected' : ''}"><button class="song-choose" data-song="${id}" aria-pressed="${project.music === id}"><span class="song-check">${project.music === id ? '✓' : '♪'}</span><span><b>${m.title}</b><small>${m.mood} 느낌</small></span></button><button class="song-listen" data-listen="${id}" aria-label="${m.title} ${songPreviewId === id ? '멈추기' : '들어보기'}">${songPreviewLabel(id)}</button></div>`).join('')}</section>
+    <label class="field">배경음악<select id="musicSelect">${opt('none', '음악 없이, 담백하게')}${Object.entries(BUILTIN_MUSIC).map(([id, m]) => opt(id, `${m.title} · ${m.mood}`)).join('')}${opt('piano', '여섯 해의 순간 · 잔잔한 벨 멜로디')}${opt('upload', '내 음악 파일 사용하기')}</select></label>
     <div class="sound-card"><h3>나만의 배경음악</h3><p>사용할 수 있는 음악 파일을 넣어주세요.<br>짧은 음악은 영상 끝까지 반복돼요.</p><button class="outline" id="bgmUpload">♫ 음악 파일 고르기</button>${project.bgm ? `<div class="track-name">✓ ${esc(project.bgm.name)} <button class="text-button" id="removeBgm">삭제</button></div>` : ''}</div>
     <label class="field">배경음악 크기 <span id="volumeLabel">${Math.round(project.volume * 100)}%</span><div class="sound-card"><input id="volume" type="range" min="0" max="80" value="${project.volume * 100}" aria-label="배경음악 크기"></div></label>
-    <p class="small-note">기본 멜로디는 이 앱이 직접 연주해요.<br>음악은 미리보기의 재생 버튼을 눌러 들을 수 있어요.</p>
+    <p class="small-note">벨 멜로디는 이 앱이 직접 연주해요.<br>영상과 함께 들으려면 미리보기의 재생 버튼을 눌러 주세요.</p>
     ${numberSetting('musicOffset', '배경음악 시작 지점 (초)', 0, 600)}${numberSetting('voiceVolume', '목소리 크기 (1 = 원래 크기)', 0, 1.5, .1)}
-    <details class="options"><summary>교사용 · 반 전체가 같은 음악으로 시작하기</summary><p class="small-note">위에서 배경음악 파일을 넣은 뒤 아래 파일을 저장해 학생들에게 나눠 주세요. 학생은 ‘작업 불러오기’에서 이 파일을 골라 시작해요.</p><button class="outline" id="classScore" ${project.bgm ? '' : 'disabled'}>음악만 담은 학급 시작 파일 저장</button></details>`;
+    <details class="options"><summary>교사용 · 반 전체가 같은 음악으로 시작하기</summary><p class="small-note">위에서 배경음악을 고르거나 음악 파일을 넣은 뒤 아래 파일을 저장해 학생들에게 나눠 주세요. 학생은 ‘작업 불러오기’에서 이 파일을 골라 시작해요.</p><button class="outline" id="classScore" ${project.bgm || BUILTIN_MUSIC[project.music] ? '' : 'disabled'}>음악만 담은 학급 시작 파일 저장</button></details>`;
 }
 
 // ---------- 06 엔딩·저장 ----------
@@ -138,6 +166,7 @@ function endingStep() {
 // ---------- 화면 그리기 ----------
 const STEP_VIEWS = [storyStep, growthStep, openingStep, letterStep, soundStep, endingStep];
 function renderEditor() {
+  if (step !== 4) stopSongPreview();
   updateTiming();
   const b = $('#editorBody'), opened = $$('#editorBody details[open] summary').map(e => e.textContent);
   $$('.steps button').forEach((btn, i) => btn.classList.toggle('active', i === step));
@@ -214,7 +243,9 @@ function bindEditor() {
   on('#addSceneVoice', 'onclick', () => recordingForScene(voiceSelection));
   on('#listenScene', 'onclick', () => { const slot = sceneAudioSlots().find(s => s.key === voiceSelection); pause(); seek(slot.start); play(); });
   on('#removeSceneVoice', 'onclick', () => { delete project.sceneVoices[voiceSelection]; refreshDirector(); });
-  on('#musicSelect', 'onchange', e => { pause(); project.music = e.target.value; save(); if (project.music === 'upload' && !project.bgm) chooseAudio('bgm'); });
+  on('#musicSelect', 'onchange', e => { pause(); stopSongPreview(); project.music = e.target.value; save(); if (BUILTIN_MUSIC[project.music]) { renderEditor(); previewSong(project.music); } else if (project.music === 'upload' && !project.bgm) chooseAudio('bgm'); else renderEditor(); });
+  $$('[data-song]').forEach(b => b.onclick = () => { const id = b.dataset.song; pause(); project.music = id; save(); renderEditor(); if (songPreviewId !== id) previewSong(id); });
+  $$('[data-listen]').forEach(b => b.onclick = () => { const id = b.dataset.listen; if (songPreviewId === id) stopSongPreview(); else { pause(); previewSong(id); } });
   on('#bgmUpload', 'onclick', () => chooseAudio('bgm'));
   on('#removeBgm', 'onclick', () => { pause(); project.bgm = null; project.music = 'none'; save(); renderEditor(); });
   on('#volume', 'oninput', e => { project.volume = Number(e.target.value) / 100; $('#volumeLabel').textContent = e.target.value + '%'; soundSession?.update(time); save(); });
@@ -248,9 +279,10 @@ function swapGradePhotos() {
   refresh();
 }
 function saveClassStarter() {
-  if (!project.bgm) return;
+  const builtin = !!BUILTIN_MUSIC[project.music];
+  if (!builtin && !project.bgm) return;
   const blank = newProject();
-  Object.assign(blank, {music:'upload', bgm:project.bgm, musicOffset:project.musicOffset, volume:project.volume});
+  Object.assign(blank, {music:builtin ? project.music : 'upload', bgm:builtin ? null : project.bgm, musicOffset:project.musicOffset, volume:project.volume});
   download(new Blob([JSON.stringify(blank)], {type:'application/json'}), '졸업영화_학급시작_음악.json');
   toast('학생은 ‘작업 불러오기’에서 이 파일을 골라 시작해요.');
 }

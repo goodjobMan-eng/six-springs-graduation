@@ -32,6 +32,26 @@ function validPhoto(v) { return typeof v === 'string' && IMAGE_DATA.test(v) ? v 
 function validAudio(v, fallbackName) { return v && typeof v.data === 'string' && AUDIO_DATA.test(v.data) ? {data:v.data, name:String(v.name || fallbackName).slice(0, 150), duration:Number(v.duration) || 0} : null; }
 function validVideo(v) { return v && typeof v.data === 'string' && VIDEO_DATA.test(v.data) ? {data:v.data, name:String(v.name || '영상').slice(0, 150), duration:Number(v.duration) || 0} : null; }
 
+// 앱에 들어 있는 배경음악 세 곡. 고를 때만 이 기기로 불러옵니다.
+const BUILTIN_MUSIC = {
+  bright:{title:'우리반의 하루', mood:'밝은'},
+  calm:{title:'여섯 해의 하루', mood:'잔잔한'},
+  moving:{title:'처음 학교 온 날', mood:'뭉클한'}
+};
+const MUSIC_CHOICES = ['none', ...Object.keys(BUILTIN_MUSIC), 'piano', 'upload'];
+const musicData = {}, musicLoading = {};
+function registerMusic(id, data) { if (BUILTIN_MUSIC[id]) musicData[id] = data; }
+function loadBuiltinMusic(id) {
+  if (musicData[id]) return Promise.resolve(musicData[id]);
+  return musicLoading[id] ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = `music/${id}.js?v=1`;
+    s.onload = () => musicData[id] ? ok(musicData[id]) : fail(Error('음악을 불러오지 못했어요.'));
+    s.onerror = () => { delete musicLoading[id]; s.remove(); fail(Error('음악을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+    document.head.append(s);
+  });
+}
+
 function newProject() {
   const p = StudioModel.normalize({
     version:3, includeFamily:false, beforePhoto:null, nowPhoto:null, introVideo:null,
@@ -54,7 +74,7 @@ function validate(p) {
   out.photos = p.photos.map(validPhoto);
   for (const k of ['family', 'beforePhoto', 'nowPhoto']) out[k] = validPhoto(p[k]);
   out.captions = Array.from({length:6}, (_, i) => String(p.captions?.[i] || '').slice(0, 45));
-  out.music = ['none', 'piano', 'upload'].includes(p.music) ? p.music : 'none';
+  out.music = MUSIC_CHOICES.includes(p.music) ? p.music : 'none';
   out.volume = Math.max(0, Math.min(.8, Number(p.volume) || 0));
   out.bgm = validAudio(p.bgm, '배경음악');
   out.voice = validAudio(p.voice, '음성');
@@ -223,8 +243,9 @@ async function createSound(offset, destination = null) {
   const sources = [];
   const decode = async a => ac.decodeAudioData(await (await fetch(a.data)).arrayBuffer());
   let bg, voices;
-  try { [bg, voices] = await Promise.all([project.music === 'upload' && project.bgm ? decode(project.bgm) : null, decodeNarration(decode, offset)]); }
-  catch { await ac.close(); throw Error('음성 파일을 읽지 못했어요. MP3·WAV 파일로 다시 넣어주세요.'); }
+  const bgAsset = async () => project.music === 'upload' && project.bgm ? project.bgm : BUILTIN_MUSIC[project.music] ? {data:await loadBuiltinMusic(project.music)} : null;
+  try { [bg, voices] = await Promise.all([bgAsset().then(a => a && decode(a)), decodeNarration(decode, offset)]); }
+  catch { await ac.close(); throw Error(BUILTIN_MUSIC[project.music] && !musicData[project.music] ? '배경음악을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' : '음성 파일을 읽지 못했어요. MP3·WAV 파일로 다시 넣어주세요.'); }
   const zero = ac.currentTime + .12;
   if (bg) {
     const s = ac.createBufferSource(); s.buffer = bg; s.loop = true; s.connect(musicGain);
@@ -267,6 +288,7 @@ function seek(t) {
 }
 async function play() {
   if (playing || exporting) return;
+  if (typeof stopSongPreview === 'function') stopSongPreview();
   if (time >= total) seek(0);
   const generation = ++playGeneration;
   playing = true; $('#playBtn').textContent = 'Ⅱ'; $('#playBtn').setAttribute('aria-label', '미리보기 일시정지');
@@ -319,6 +341,7 @@ function exportMime() {
     'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
 }
 async function exportVideo(sample = false) {
+  if (typeof stopSongPreview === 'function') stopSongPreview();
   const short = sample === true, length = short ? project.introDuration : total;
   if (!window.MediaRecorder || !canvas.captureStream) return toast('이 브라우저는 영상 저장을 지원하지 않아요. 최신 Chrome, Edge 또는 Safari에서 열어주세요.');
   if (!short && (photoCount() < 12 || !project.letter) && !confirm('아직 빈 사진이나 편지가 있어요. 기본 그림과 안내 문구를 포함해 저장할까요?')) return;
