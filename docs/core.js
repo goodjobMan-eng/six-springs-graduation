@@ -379,7 +379,7 @@ async function exportVideo(sample = false) {
     if (exportRecorder.state !== 'inactive') exportRecorder.stop();
     await stopped;
     if (!exportCancelled) {
-      download(new Blob(chunks, {type:mime}), fileName() + (short ? '_첫장면_시험' : '') + (mime.startsWith('video/mp4') ? '.mp4' : '.webm'));
+      download(await fixRecordedDuration(new Blob(chunks, {type:mime}), length), fileName() + (short ? '_첫장면_시험' : '') + (mime.startsWith('video/mp4') ? '.mp4' : '.webm'));
       toast('졸업영화가 완성됐어요. 다운로드한 영상을 확인해 주세요.');
     }
   } catch (e) { toast(e.message || '영상 저장에 실패했어요. 다시 시도해 주세요.'); }
