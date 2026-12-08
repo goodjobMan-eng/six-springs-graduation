@@ -16,6 +16,7 @@ let exportRecorder = null, exportCancelled = false, toastTimer = 0, mediaBusy = 
 
 // ---------- 작은 도구 ----------
 function esc(v) { return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function durText(t) { const s = Math.round(t), m = Math.floor(s / 60), r = s % 60; return '약 ' + (m ? m + '분' + (r ? ' ' : '') : '') + (r || !m ? r + '초' : ''); }
 function fmt(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
 function toast(s) { const el = $('#toast'); el.textContent = s; el.classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('visible'), 4500); }
 function photoCount() { return project.photos.filter(Boolean).length; }
@@ -108,7 +109,7 @@ function updateTiming() {
   $('#scrub').max = total;
   $('.duration').textContent = fmt(total);
   $('#exportProgress').max = total;
-  $('#exportDuration').textContent = `약 ${Math.floor(total / 60)}분 ${Math.round(total % 60)}초`;
+  $('#exportDuration').textContent = durText(total);
 }
 function chapterAt(t) { const s = composition.scenes; for (let i = s.length - 1; i >= 0; i--) if (t >= s[i].start) return i; return 0; }
 
@@ -347,7 +348,7 @@ async function exportVideo(sample = false) {
   if (!short && (photoCount() < 12 || !project.letter) && !confirm('아직 빈 사진이나 편지가 있어요. 기본 그림과 안내 문구를 포함해 저장할까요?')) return;
   pause(); exporting = true; exportCancelled = false;
   $('#exportProgress').max = length; $('#exportProgress').value = 0;
-  $('#exportTime').textContent = '0:00 / ' + fmt(length); $('#exportDuration').textContent = fmt(length);
+  $('#exportTime').textContent = '0:00 / ' + fmt(length); $('#exportDuration').textContent = durText(length);
   $('#exportDialog').showModal();
   const size = {'1080':[1920, 1080], '480':[854, 480]}[project.resolution] || [1280, 720];
   let stream, session, chunks = [];
