@@ -262,7 +262,7 @@ async function createSound(offset, destination = null) {
   }
   scheduleNarration(voices, offset, ac, zero, voiceGain, sources);
   const session = {
-    ac, clock:() => Math.max(0, ac.currentTime - zero),
+    ac, clock:() => Math.max(0, ac.currentTime - zero), rawClock:() => ac.currentTime - zero,
     update(t) {
       const speaking = voices.some(v => t >= v.start && t < v.end);
       const bridge = project.directed && project.includeFamily && t >= composition.familyStart - 3 && t < composition.familyStart + 1;
@@ -361,6 +361,33 @@ async function exportVideo(sample = false) {
     seek(0);
     stream = canvas.captureStream(project.resolution === '480' ? 20 : 30);
     session = await createSound(0, ac => { const dest = ac.createMediaStreamDestination(); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); return dest; });
+    const fps = project.resolution === '480' ? 20 : 30, bitrate = {'480':1500000, '1080':7500000}[project.resolution] || 5000000;
+    // 1순위: 소프트웨어 인코더로 MP4 직접 만들기 (Chrome·Edge에서 탭이 꺼지지 않음)
+    const mp4 = window.Mp4Export ? await Mp4Export.create({canvas, audioTrack:stream.getAudioTracks()[0], sampleRate:session?.ac.sampleRate || 48000, fps, bitrate, clock:() => session ? session.rawClock() : 0}).catch(() => null) : null;
+    if (mp4) {
+      exportRecorder = {state:'recording', stop() { this.state = 'inactive'; }};
+      const begin = performance.now();
+      try {
+        await new Promise((res, rej) => {
+          function frame() {
+            if (exportCancelled) return res();
+            const t = Math.min(length, session?.clock ? session.clock() : (performance.now() - begin) / 1000);
+            seek(t); session?.update(t);
+            try { mp4.frame(t); } catch (e) { return rej(e); }
+            $('#exportProgress').value = t; $('#exportTime').textContent = fmt(t) + ' / ' + fmt(length);
+            if (t >= length) return res();
+            requestAnimationFrame(frame);
+          }
+          frame();
+        });
+        if (exportCancelled) { mp4.cancel(); return; }
+        $('#exportTime').textContent = '영상 파일을 마무리하고 있어요…';
+        download(await mp4.finish(), fileName() + (short ? '_첫장면_시험' : '') + '.mp4');
+        toast('졸업영화가 완성됐어요. 다운로드한 영상을 확인해 주세요.');
+      } catch (e) { mp4.cancel(); throw Error('영상 저장에 문제가 생겼어요. 다시 시도해 주세요.'); }
+      return;
+    }
+    // 2순위: 브라우저 기본 녹화 (Safari는 MP4, Chrome·Edge는 WebM)
     const mime = exportMime();
     if (!mime) throw Error('지원하는 영상 형식이 없어요. Chrome, Edge 또는 Safari를 사용해 주세요.');
     exportRecorder = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond:{'480':1500000, '1080':7500000}[project.resolution] || 5000000});

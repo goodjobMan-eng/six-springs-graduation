@@ -22,3 +22,5 @@
 ## 확인
 
 프로젝트 폴더에서 `node --test tests/*.cjs`로 테스트를 실행하세요.
+
+영상 저장(MP4)에는 [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.1.3(MIT, docs/mp4-muxer-LICENSE.txt)을 사용합니다.
