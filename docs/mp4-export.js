@@ -43,7 +43,12 @@
     });
     let failure = null;
     const fail = e => { failure = failure || e || Error('encode'); };
-    const venc = new VideoEncoder({output:(chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { fail(e); } }, error:fail});
+    // Windows의 Chrome 소프트웨어 인코더는 조각 길이(duration)를 비워 보내는 경우가 있어 직접 채웁니다.
+    const bytes = chunk => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); return b; };
+    const frameUs = Math.round(US / fps);
+    const venc = new VideoEncoder({output:(chunk, meta) => {
+      try { muxer.addVideoChunkRaw(bytes(chunk), chunk.type, chunk.timestamp, chunk.duration > 0 ? chunk.duration : frameUs, meta); } catch (e) { fail(e); }
+    }, error:fail});
     venc.configure(vcfg);
 
     let aenc = null, reader = null, audioBase = null, pumping = null;
@@ -52,7 +57,8 @@
         // 소리 조각의 시각을 영상과 같은 시계(장면 시계)로 맞춥니다. 시작 전 조각은 버립니다.
         const ts = chunk.timestamp - audioBase.capture + audioBase.scene;
         if (ts < 0) return;
-        try { muxer.addAudioChunk(chunk, meta, ts); } catch (e) { fail(e); }
+        const dur = chunk.duration > 0 ? chunk.duration : Math.round((acfg.kind === 'aac' ? 1024 : 960) * US / sampleRate);
+        try { muxer.addAudioChunkRaw(bytes(chunk), chunk.type, ts, dur, meta); } catch (e) { fail(e); }
       }, error:fail});
       aenc.configure(acfg.cfg);
       reader = new MediaStreamTrackProcessor({track:audioTrack}).readable.getReader();
