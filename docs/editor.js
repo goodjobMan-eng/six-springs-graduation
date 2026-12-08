@@ -159,7 +159,7 @@ function endingStep() {
     <button class="outline test-export" id="testOpening">첫 장면만 시험 저장</button>
     ${project.directed ? `<label class="field">엔딩 사진을 보여주는 시간<select id="tailHold">${[3, 4, 5].map(n => `<option ${n === project.tailSeconds ? 'selected' : ''}>${n}</option>`).join('')}</select>초</label>` : ''}
     <button class="primary" id="exportBtn">↓ 졸업영상 저장하기</button>
-    <div class="finish-summary">${fmt(total)} · ${res} · 지원 시 MP4, 그 외 WebM. 영상 길이만큼 시간이 걸려요. 저장하는 동안 이 탭을 열어 두고, 화면이 꺼지지 않게 해 주세요.</div>
+    <div class="finish-summary">${fmt(total)} · ${res} · Chrome·Edge는 WebM, Safari는 MP4로 저장돼요. 영상 길이만큼 시간이 걸려요. 저장하는 동안 이 탭을 열어 두고, 화면이 꺼지지 않게 해 주세요.</div>
     <p class="small-note">빈 사진 칸에는 기본 그림이 들어가요.<br>작업 파일을 저장하면 다른 기기에서도 이어 만들 수 있어요.</p>${stylePanel()}`;
 }
 

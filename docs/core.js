@@ -338,8 +338,11 @@ async function toggleRecord() {
 // H.264 영상을 먼저 고르고, 안 되는 기기에서는 WebM으로 저장합니다.
 function exportMime() {
   const level = project.resolution === '1080' ? '28' : '1F';
-  return ['video/mp4;codecs=avc1.42E0' + level + ',mp4a.40.2', 'video/mp4;codecs=avc1.42E0' + level + ',opus', 'video/mp4;codecs=avc1',
-    'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  // Windows의 Chrome·Edge에서 MP4(H.264) 녹화는 그래픽 드라이버에 따라 탭이 통째로 꺼지는
+  // 문제(STATUS_BREAKPOINT)가 있어, WebM을 지원하면 WebM으로 먼저 저장합니다.
+  // WebM 녹화를 못 하는 Safari에서만 MP4를 씁니다.
+  return ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm',
+    'video/mp4;codecs=avc1.42E0' + level + ',mp4a.40.2', 'video/mp4;codecs=avc1.42E0' + level + ',opus', 'video/mp4;codecs=avc1', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
 }
 async function exportVideo(sample = false) {
   if (typeof stopSongPreview === 'function') stopSongPreview();
