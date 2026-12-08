@@ -384,7 +384,7 @@ async function exportVideo(sample = false) {
         $('#exportTime').textContent = '영상 파일을 마무리하고 있어요…';
         download(await mp4.finish(), fileName() + (short ? '_첫장면_시험' : '') + '.mp4');
         toast('졸업영화가 완성됐어요. 다운로드한 영상을 확인해 주세요.');
-      } catch (e) { mp4.cancel(); throw Error('영상 저장에 문제가 생겼어요. 다시 시도해 주세요.'); }
+      } catch (e) { mp4.cancel(); console.error('MP4 저장 실패', e); throw Error('영상 저장에 문제가 생겼어요. 다시 시도해 주세요. (' + (e && (e.name + ': ' + e.message)) + ')'); }
       return;
     }
     // 2순위: 브라우저 기본 녹화 (Safari는 MP4, Chrome·Edge는 WebM)
